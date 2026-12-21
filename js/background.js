@@ -154,9 +154,11 @@ chrome.runtime.onStartup?.addListener(() => {
     await syncActiveTab();
   });
   companionSyncQueue = companionSyncQueue.then(() => syncCompanionScript({ injectOpen: true }));
+  ambientSyncQueue = ambientSyncQueue.then(() => syncAmbientScript({ injectOpen: true }));
 });
 chrome.runtime.onInstalled?.addListener(() => {
   companionSyncQueue = companionSyncQueue.then(() => syncCompanionScript({ injectOpen: true }));
+  ambientSyncQueue = ambientSyncQueue.then(() => syncAmbientScript({ injectOpen: true }));
   watchSyncQueue = watchSyncQueue.then(() => syncCustomWatchScripts({ injectOpen: true }));
 });
 if (chrome.alarms) {
@@ -183,10 +185,18 @@ chrome.storage.onChanged.addListener((changes, area) => {
       companionSyncQueue = companionSyncQueue.then(() => syncCompanionScript({ injectOpen: true }));
     }
   }
+  if (area === 'local' && changes['ambient:state']) {
+    const o = changes['ambient:state'].oldValue;
+    const n = changes['ambient:state'].newValue;
+    if (o?.enabled !== n?.enabled || o?.mode !== n?.mode) {
+      ambientSyncQueue = ambientSyncQueue.then(() => syncAmbientScript({ injectOpen: true }));
+    }
+  }
 });
 if (chrome.permissions?.onAdded) {
   chrome.permissions.onAdded.addListener(() => {
     companionSyncQueue = companionSyncQueue.then(() => syncCompanionScript({ injectOpen: true }));
+    ambientSyncQueue = ambientSyncQueue.then(() => syncAmbientScript({ injectOpen: true }));
     watchSyncQueue = watchSyncQueue.then(() => syncCustomWatchScripts({ injectOpen: true }));
   });
 }
@@ -234,6 +244,45 @@ async function syncCompanionScript({ injectOpen = false } = {}) {
           chrome.scripting.executeScript({
             target: { tabId: tab.id },
             files: ['js/companion-overlay.js'],
+          }).catch(() => {});
+        }
+      }
+    }
+  } catch { /* ignore */ }
+}
+
+/* ---------------- video ambient light (YouTube & video platforms) ---------------- */
+
+const AMBIENT_KEY = 'ambient:state';
+const AMBIENT_SCRIPT_ID = 'srvtab-ambient-light';
+let ambientSyncQueue = Promise.resolve();
+
+async function syncAmbientScript({ injectOpen = false } = {}) {
+  if (!chrome.scripting?.registerContentScripts) return;
+  try {
+    const got = await chrome.storage.local.get(AMBIENT_KEY);
+    const a = got[AMBIENT_KEY] || { enabled: true, mode: 'all' };
+    await chrome.scripting.unregisterContentScripts({ ids: [AMBIENT_SCRIPT_ID] }).catch(() => {});
+    if (a.enabled === false) return;
+    const hasAccess = chrome.permissions?.contains
+      ? await chrome.permissions.contains({ origins: ['<all_urls>'] }).catch(() => false)
+      : true;
+    if (!hasAccess) return;
+    const matches = a.mode === 'youtube' ? ['*://*.youtube.com/*'] : ['http://*/*', 'https://*/*'];
+    await chrome.scripting.registerContentScripts([{
+      id: AMBIENT_SCRIPT_ID,
+      matches,
+      js: ['js/ambient-light.js'],
+      runAt: 'document_idle',
+      persistAcrossSessions: true,
+    }]);
+    if (injectOpen && chrome.tabs?.query && chrome.scripting.executeScript) {
+      const tabs = await chrome.tabs.query({ url: matches }).catch(() => []);
+      for (const tab of tabs) {
+        if (tab.id != null) {
+          chrome.scripting.executeScript({
+            target: { tabId: tab.id },
+            files: ['js/ambient-light.js'],
           }).catch(() => {});
         }
       }
@@ -388,6 +437,7 @@ async function syncBrowserTheme(explicitPhase = null, forceEnabled = undefined) 
 
 syncCustomWatchScripts();
 companionSyncQueue = companionSyncQueue.then(() => syncCompanionScript({ injectOpen: true }));
+ambientSyncQueue = ambientSyncQueue.then(() => syncAmbientScript({ injectOpen: true }));
 checkWaterReminder();
 enqueueTimer(syncActiveTab);
 syncBrowserTheme();
@@ -414,6 +464,10 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   }
   if (msg?.type === 'sync-companion') {
     companionSyncQueue = companionSyncQueue.then(() => syncCompanionScript({ injectOpen: true })).then(() => reply({ ok: true }));
+    return true;
+  }
+  if (msg?.type === 'sync-ambient') {
+    ambientSyncQueue = ambientSyncQueue.then(() => syncAmbientScript({ injectOpen: true })).then(() => reply({ ok: true }));
     return true;
   }
   return false;

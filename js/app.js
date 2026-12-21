@@ -1477,6 +1477,7 @@ const ICON = {
   weather: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="8.5" cy="8" r="3"/><path d="M8.5 2.5v1M3 8h1M4.6 4.1l.7.7"/><path d="M8 19h9.5a3.5 3.5 0 0 0 .3-7 5 5 0 0 0-9.6 1.2A2.9 2.9 0 0 0 8 19z"/></svg>',
   modes: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="18" height="10" rx="5"/><circle cx="16" cy="12" r="3" fill="currentColor"/></svg>',
   about: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5"/><circle cx="12" cy="7.8" r=".6" fill="currentColor"/></svg>',
+  ambient: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="6" width="16" height="12" rx="2.5"/><path d="M10 10l4 2-4 2z" fill="currentColor"/><path d="M2 10v4M22 10v4M8 3h8M8 21h8" opacity=".6"/></svg>',
   water: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.2C9.2 7.2 6 10.6 6 14.3a6 6 0 0 0 12 0c0-3.7-3.2-7.1-6-11.1z"/><path d="M9.5 14.5a2.5 2.5 0 0 0 2.5 2.5"/></svg>',
   data: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="6" rx="7" ry="2.8"/><path d="M5 6v6c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8V6M5 12v6c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8v-6"/></svg>',
 };
@@ -2016,6 +2017,73 @@ const SETTINGS = [
             saveWaterCfg({ days, reminding: false, nextAt: Date.now() + (waterCfg.intervalMin || 45) * 60000 });
           } },
         ],
+      },
+    ],
+  },
+  {
+    id: 'ambient',
+    title: 'Ambient light',
+    icon: ICON.ambient,
+    summary: () => (ambientCfg.enabled === false ? 'Off' : `${ambientCfg.mode === 'youtube' ? 'YouTube only' : 'All video sites'} · ${ambientCfg.intensity || 100}%`),
+    items: [
+      {
+        type: 'toggle', label: 'Video ambient light',
+        hint: 'Adds a live colour glow around playing videos on YouTube and other platforms',
+        get: () => ambientCfg.enabled !== false,
+        set: async (v) => {
+          if (v && !siteAccessGranted && globalThis.chrome?.permissions?.request) {
+            if (await requestAllHostAccess()) await onSiteAccessGranted();
+          }
+          saveAmbientCfg({ enabled: v });
+        },
+      },
+      {
+        type: 'buttons', label: 'Website access',
+        when: () => ambientCfg.enabled !== false && !siteAccessGranted && !!globalThis.chrome?.permissions?.request,
+        hint: 'Required in Firefox so Ambient light can run on YouTube and video websites.',
+        buttons: [
+          { label: 'Allow on websites', kind: 'primary', onClick: async () => {
+            if (await requestAllHostAccess()) await onSiteAccessGranted();
+          } },
+        ],
+      },
+      {
+        type: 'segment', label: 'Platforms',
+        when: () => ambientCfg.enabled !== false,
+        options: [
+          { value: 'all', label: 'All video sites' },
+          { value: 'youtube', label: 'YouTube only' },
+        ],
+        get: () => ambientCfg.mode || 'all',
+        set: (v) => saveAmbientCfg({ mode: v }),
+      },
+      {
+        type: 'slider', label: 'Glow intensity',
+        when: () => ambientCfg.enabled !== false,
+        min: 40, max: 150, step: 5, format: (v) => `${v}%`,
+        get: () => ambientCfg.intensity || 100,
+        set: (v) => saveAmbientCfg({ intensity: +v }),
+      },
+      {
+        type: 'slider', label: 'Glow spread',
+        when: () => ambientCfg.enabled !== false,
+        min: 50, max: 170, step: 5, format: (v) => `${v}%`,
+        get: () => ambientCfg.spread || 100,
+        set: (v) => saveAmbientCfg({ spread: +v }),
+      },
+      {
+        type: 'slider', label: 'Colour richness',
+        when: () => ambientCfg.enabled !== false,
+        min: 80, max: 200, step: 5, format: (v) => `${v}%`,
+        get: () => ambientCfg.saturation || 145,
+        set: (v) => saveAmbientCfg({ saturation: +v }),
+      },
+      {
+        type: 'toggle', label: 'Cinema dim',
+        when: () => ambientCfg.enabled !== false,
+        hint: 'Softly dims the rest of the page while a video is playing',
+        get: () => !!ambientCfg.dim,
+        set: (v) => saveAmbientCfg({ dim: v }),
       },
     ],
   },
@@ -3227,6 +3295,7 @@ async function onSiteAccessGranted() {
   siteAccessGranted = true;
   $('#permNote')?.remove();
   chrome.runtime?.sendMessage?.({ type: 'sync-companion' }).catch?.(() => {});
+  chrome.runtime?.sendMessage?.({ type: 'sync-ambient' }).catch?.(() => {});
   chrome.runtime?.sendMessage?.({ type: 'sync-watch-sites' }).catch?.(() => {});
   settingsUI.refresh();
   iconCache.clear();
@@ -3339,9 +3408,27 @@ async function saveWaterCfg(patch) {
   if (sdlg.open) settingsUI.refresh();
 }
 
+const AMBIENT_KEY = 'ambient:state';
+let ambientCfg = { enabled: true, mode: 'all', intensity: 100, spread: 100, saturation: 145, dim: false };
+async function loadAmbientCfg() {
+  const got = await store.get(AMBIENT_KEY).catch(() => ({}));
+  if (got[AMBIENT_KEY]) ambientCfg = { ...ambientCfg, ...got[AMBIENT_KEY] };
+  else await store.set({ [AMBIENT_KEY]: ambientCfg }).catch(() => {});
+}
+async function saveAmbientCfg(patch) {
+  const got = await store.get(AMBIENT_KEY).catch(() => ({}));
+  ambientCfg = { ...ambientCfg, ...(got[AMBIENT_KEY] || {}), ...patch };
+  await store.set({ [AMBIENT_KEY]: ambientCfg }).catch(() => {});
+  if ('enabled' in patch || 'mode' in patch) {
+    chrome.runtime?.sendMessage?.({ type: 'sync-ambient' }).catch?.(() => {});
+  }
+  if (sdlg.open) settingsUI.refresh();
+}
+
 async function boot() {
   store.remove('gacc:seen');     // the old Gmail-page account list (accounts now come from Gmail's feed)
   await loadWaterCfg();
+  await loadAmbientCfg();
   const got = await store.get('state');
   const firstNotes = !got.state?.notesAdded; // Notes was just added to the bar: keep that
   state = normalize(got.state?.profiles ? got.state : freshState());
@@ -3381,6 +3468,10 @@ async function boot() {
   store.onChange(async (changes) => {
     if (changes[WATER_KEY]) {
       waterCfg = { ...waterCfg, ...(changes[WATER_KEY].newValue || {}) };
+      if (sdlg.open) settingsUI.refresh();
+    }
+    if (changes[AMBIENT_KEY]) {
+      ambientCfg = { ...ambientCfg, ...(changes[AMBIENT_KEY].newValue || {}) };
       if (sdlg.open) settingsUI.refresh();
     }
     if (Object.keys(changes).some((k) => k.startsWith('watch:') && k !== 'watch:netflix-art')) renderContinue();

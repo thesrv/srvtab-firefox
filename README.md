@@ -78,7 +78,8 @@ A few ideas guide every decision:
 **Notes**
 - A built-in notes app that opens over the page, with starred notes pinned to the top
 
-**Keep watching**
+**Keep watching & Ambient light**
+- Live **Ambient light** glow around playing videos on YouTube and any HTML5 video platform, with adjustable intensity, spread, saturation, and optional Cinema dim
 - Pick up where you left off on YouTube, Prime Video, Netflix, JioHotstar, or any custom streaming site you add in Settings
 - Only what you watch in this browser, saved only on this computer
 
