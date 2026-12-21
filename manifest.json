@@ -1,0 +1,106 @@
+{
+  "manifest_version": 3,
+  "name": "SrvTab",
+  "version": "1.1.9",
+  "description": "A TV-style new tab page with a clock behind the mountains and a dock of your own apps.",
+  "background": {
+    "scripts": ["js/background.js"]
+  },
+  "chrome_url_overrides": {
+    "newtab": "newtab.html"
+  },
+  "chrome_settings_overrides": {
+    "homepage": "newtab.html"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "*://*.primevideo.com/*",
+        "*://*.amazon.in/gp/video/*",
+        "*://*.amazon.com/gp/video/*",
+        "*://*.amazon.co.uk/gp/video/*",
+        "*://*.amazon.de/gp/video/*",
+        "*://*.amazon.ca/gp/video/*",
+        "*://*.amazon.com.au/gp/video/*",
+        "*://*.amazon.com.mx/gp/video/*",
+        "*://*.amazon.co.jp/gp/video/*",
+        "*://*.amazon.fr/gp/video/*",
+        "*://*.amazon.es/gp/video/*",
+        "*://*.amazon.it/gp/video/*"
+      ],
+      "js": [
+        "js/watch-prime.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "*://www.netflix.com/*"
+      ],
+      "js": [
+        "js/watch-core.js",
+        "js/watch-netflix.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "*://*.hotstar.com/*",
+        "*://*.jiohotstar.com/*"
+      ],
+      "js": [
+        "js/watch-core.js",
+        "js/watch-hotstar.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "*://*.youtube.com/*"
+      ],
+      "js": [
+        "js/watch-core.js",
+        "js/watch-youtube.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "permissions": [
+    "storage",
+    "unlimitedStorage",
+    "geolocation",
+    "identity",
+    "declarativeNetRequestWithHostAccess",
+    "tabs",
+    "alarms",
+    "scripting",
+    "theme"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "icons": {
+    "16": "assets/icon16.png",
+    "32": "assets/icon32.png",
+    "48": "assets/icon48.png",
+    "128": "assets/icon128.png"
+  },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self';"
+  },
+  "web_accessible_resources": [
+    {
+      "resources": ["assets/buddy/*.webp", "assets/buddy/*.ogg", "assets/buddy/rig/*.webp"],
+      "matches": ["<all_urls>"]
+    }
+  ],
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "srvtab@srv",
+      "strict_min_version": "140.0",
+      "data_collection_permissions": {
+        "required": ["none"]
+      }
+    }
+  }
+}

@@ -1,0 +1,47 @@
+{
+  "cellW": 220,
+  "cellH": 360,
+  "cols": 8,
+  "clips": {
+    "enter": {
+      "file": "assets/buddy/enter_sheet.webp",
+      "count": 25,
+      "rows": 4,
+      "fps": 10,
+      "walkStart": 0,
+      "walkEnd": 11,
+      "turnStart": 12,
+      "turnEnd": 0
+    },
+    "ask": {
+      "file": "assets/buddy/ask_sheet.webp",
+      "count": 30,
+      "rows": 4,
+      "fps": 10,
+      "walkStart": 0,
+      "walkEnd": 29,
+      "turnStart": 0,
+      "turnEnd": 0
+    },
+    "yes": {
+      "file": "assets/buddy/yes_sheet.webp",
+      "count": 51,
+      "rows": 7,
+      "fps": 10,
+      "walkStart": 35,
+      "walkEnd": 48,
+      "turnStart": 0,
+      "turnEnd": 29
+    },
+    "no": {
+      "file": "assets/buddy/no_sheet.webp",
+      "count": 40,
+      "rows": 5,
+      "fps": 10,
+      "walkStart": 23,
+      "walkEnd": 37,
+      "turnStart": 0,
+      "turnEnd": 17
+    }
+  }
+}

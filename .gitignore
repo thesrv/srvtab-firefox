@@ -1,0 +1,5 @@
+.DS_Store
+*.zip
+*.xpi
+node_modules/
+.claude/settings.local.json
