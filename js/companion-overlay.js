@@ -2,8 +2,8 @@
 // Sequences the 4 animated companion clips (enter -> ask -> yes / no-sad) cleanly on a HiDPI <canvas>
 // with synced voice/chime audio, while preserving custom uploads, alternate characters, and scaling.
 (() => {
-  if (window.__betterTabCompanion) return;
-  window.__betterTabCompanion = true;
+  if (window.__srvTabCompanion) return;
+  window.__srvTabCompanion = true;
 
   const KEY = 'water:state';
   const CUSTOM_KEY = 'water:customSprite';
@@ -167,7 +167,7 @@
 
   function ensureDom() {
     if (host) return;
-    host = document.createElement('bettertab-companion');
+    host = document.createElement('srvtab-companion');
     host.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:2147483647;display:block;';
     shadow = host.attachShadow({ mode: 'open' });
     const bottomOffset = IS_EXT_PAGE ? '100px' : '12px';

@@ -37,8 +37,8 @@ if (OVERLAY) {
   document.body.classList.add('overlay');
   const close = $('#closeBtn');
   close.textContent = 'Close';
-  close.addEventListener('click', (e) => { e.preventDefault(); tellParent('bettertab-engine-close'); });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('#busy').hidden) tellParent('bettertab-engine-close'); });
+  close.addEventListener('click', (e) => { e.preventDefault(); tellParent('srvtab-engine-close'); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('#busy').hidden) tellParent('srvtab-engine-close'); });
 }
 
 const ratio = (screen.width && screen.height) ? screen.width / screen.height : 16 / 10;
@@ -571,7 +571,7 @@ $('#saveBtn').addEventListener('click', async () => {
       await store.set({ state });
     }
     $('#savedMsg').hidden = false;
-    tellParent('bettertab-engine-saved');
+    tellParent('srvtab-engine-saved');
   } catch (e) {
     note('engine: save failed', e); // shown on the page
     $('#saveError').textContent = 'Couldn’t save this wallpaper. Try again.';

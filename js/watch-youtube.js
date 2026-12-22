@@ -1,9 +1,9 @@
 // YouTube adapter for "Keep watching".
 // Tracks /watch?v=... and /live/... videos (>= 60s), skipping ads and Shorts.
 (() => {
-  const W = window.BetterTabWatch;
-  if (!W || window.__betterTabYoutube) return;
-  window.__betterTabYoutube = true;
+  const W = window.SrvTabWatch;
+  if (!W || window.__srvTabYoutube) return;
+  window.__srvTabYoutube = true;
 
   function videoId() {
     if (location.pathname.startsWith('/shorts/')) return null;

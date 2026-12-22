@@ -3,7 +3,7 @@
 // to find the video, its title and its artwork. Data stays in chrome.storage.local
 // under "watch:<service>".
 (() => {
-  if (window.BetterTabWatch) return;
+  if (window.SrvTabWatch) return;
 
   // After the extension is reloaded or updated, scripts in tabs that were already open lose
   // chrome.storage: calls then throw straight away ("Extension context invalidated"), which
@@ -107,5 +107,5 @@
     window.addEventListener('pagehide', () => save(true));
   }
 
-  window.BetterTabWatch = { start, parseEpisode, freshMeta, longestPlaying, clean, norm, alive, put };
+  window.SrvTabWatch = { start, parseEpisode, freshMeta, longestPlaying, clean, norm, alive, put };
 })();

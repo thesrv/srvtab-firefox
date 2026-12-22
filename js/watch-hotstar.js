@@ -8,9 +8,9 @@
 //      address (/shows/<show>/<id>/<episode>/<id>/watch), and the page's preview
 //      image when it belongs to this page.
 (() => {
-  const W = window.BetterTabWatch;
-  if (!W || window.__betterTabHotstar) return;
-  window.__betterTabHotstar = true;
+  const W = window.SrvTabWatch;
+  if (!W || window.__srvTabHotstar) return;
+  window.__srvTabHotstar = true;
 
   const CARDS_KEY = 'watch:hotstar-cards';
   const MAX_CARDS = 400;

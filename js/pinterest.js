@@ -111,7 +111,7 @@ async function tokenRequest(auth, params) {
 
 /** Opens Pinterest's sign-in window. Returns the username. */
 export async function signIn(appId, secret) {
-  if (!canSignIn()) throw new Error('Sign-in works when BetterTab runs as a browser extension.');
+  if (!canSignIn()) throw new Error('Sign-in works when SrvTab runs as a browser extension.');
   appId = String(appId || '').trim();
   secret = String(secret || '').trim();
   if (!appId || !secret) throw new Error('Add your app’s ID and secret first.');

@@ -2,7 +2,7 @@
 // …). Click one to open its inbox.
 //
 // Found through Gmail's inbox feed (mail.google.com/mail/u/N/feed/atom), read with the browser's
-// own Gmail sign-in: it says which email is signed in at each number. BetterTab asks /u/0, /u/1,
+// own Gmail sign-in: it says which email is signed in at each number. SrvTab asks /u/0, /u/1,
 // … until a number isn't signed in. No password or token is involved, and the list is kept only
 // on this computer ('gacc:list', left out of backups).
 import * as store from './store.js';
@@ -150,7 +150,7 @@ export const googleWidgets = {
         empty.querySelector('p').textContent = all.length
           ? 'All your accounts are hidden. Show them again from Settings.'
           : needsPerm
-            ? 'Allow BetterTab to check which Gmail accounts are signed in.'
+            ? 'Allow SrvTab to check which Gmail accounts are signed in.'
             : 'Sign in to Gmail in this browser and your accounts show up here.';
         list.replaceChildren(...shown.map((acc) => {
           const li = document.createElement('li');

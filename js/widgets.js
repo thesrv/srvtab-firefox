@@ -1070,7 +1070,7 @@ async function accountEditor(box, w, changed, redraw) {
   const auth = await P.getAuth();
   box.replaceChildren();
   if (!P.canSignIn()) {
-    box.append(el('p', { className: 'pn-hint', text: 'Sign-in works when BetterTab runs as a browser extension.' }));
+    box.append(el('p', { className: 'pn-hint', text: 'Sign-in works when SrvTab runs as a browser extension.' }));
     return;
   }
   if (auth.token) {

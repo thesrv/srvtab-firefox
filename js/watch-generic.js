@@ -1,9 +1,9 @@
 // Generic adapter for user-added OTT / streaming sites in "Keep watching".
 // Reads state.settings.customWatchSites and tracks matching hosts when a video >= 90s plays.
 (() => {
-  const W = window.BetterTabWatch;
-  if (!W || window.__betterTabGeneric) return;
-  window.__betterTabGeneric = true;
+  const W = window.SrvTabWatch;
+  if (!W || window.__srvTabGeneric) return;
+  window.__srvTabGeneric = true;
 
   const MIN_LENGTH = 90;
   const hostNow = location.hostname.replace(/^www\./, '').toLowerCase();

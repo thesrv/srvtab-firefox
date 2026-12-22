@@ -1,4 +1,4 @@
-// BetterTab's background script:
+// SrvTab's background script:
 //  1. Reads Gmail's inbox feed for the Gmail accounts widget without triggering HTTP Basic auth boxes.
 //  2. Registers content scripts for user-added custom Keep watching sites.
 //  3. Tracks active website usage time per day locally in chrome.storage.local.
@@ -33,7 +33,7 @@ async function readGmailSlot(u) {
 
 /* ---------------- custom Keep watching sites ---------------- */
 
-const CUSTOM_SCRIPT_ID = 'bettertab-custom-watch';
+const CUSTOM_SCRIPT_ID = 'srvtab-custom-watch';
 let watchSyncQueue = Promise.resolve();
 
 async function syncCustomWatchScripts({ injectOpen = false } = {}) {
@@ -48,7 +48,7 @@ async function syncCustomWatchScripts({ injectOpen = false } = {}) {
       const ok = chrome.permissions?.contains ? await chrome.permissions.contains({ origins: [p] }).catch(() => false) : true;
       if (ok) patterns.push(p);
     }
-    await chrome.scripting.unregisterContentScripts({ ids: [CUSTOM_SCRIPT_ID] }).catch(() => {});
+    await chrome.scripting.unregisterContentScripts({ ids: [CUSTOM_SCRIPT_ID, 'bettertab-custom-watch'] }).catch(() => {});
     if (!patterns.length) return;
     await chrome.scripting.registerContentScripts([{
       id: CUSTOM_SCRIPT_ID,
@@ -204,7 +204,7 @@ if (chrome.permissions?.onAdded) {
 /* ---------------- water reminder & hologram companion ---------------- */
 
 const WATER_KEY = 'water:state';
-const COMPANION_SCRIPT_ID = 'bettertab-companion';
+const COMPANION_SCRIPT_ID = 'srvtab-companion';
 let companionSyncQueue = Promise.resolve();
 
 async function checkWaterReminder() {
@@ -252,7 +252,7 @@ async function syncCompanionScript({ injectOpen = false } = {}) {
     const got = await chrome.storage.local.get(WATER_KEY);
     const w = got[WATER_KEY] || { enabled: true, walkMode: 'remind' };
     const wantSites = w.enabled !== false && w.walkMode !== 'newtab';
-    await chrome.scripting.unregisterContentScripts({ ids: [COMPANION_SCRIPT_ID] }).catch(() => {});
+    await chrome.scripting.unregisterContentScripts({ ids: [COMPANION_SCRIPT_ID, 'bettertab-companion'] }).catch(() => {});
     if (!wantSites) return;
     const hasAccess = chrome.permissions?.contains
       ? await chrome.permissions.contains({ origins: ['<all_urls>'] }).catch(() => false)
