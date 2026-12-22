@@ -90,23 +90,57 @@ const ICONS = {
 const HERE_TZ = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const MAX_CITIES = 4;
 
+const todoDayKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+function parseDayKey(k) {
+  const [y, m, d] = String(k || '').split('-').map(Number);
+  return y && m && d ? new Date(y, m - 1, d) : new Date();
+}
+function shiftDayKey(k, delta) {
+  const dt = parseDayKey(k);
+  dt.setDate(dt.getDate() + delta);
+  return todoDayKey(dt);
+}
+function formatDayLabel(k, today, compact = false) {
+  if (k === today) return 'Today';
+  if (k === shiftDayKey(today, -1)) return 'Yesterday';
+  if (k === shiftDayKey(today, 1)) return 'Tomorrow';
+  const dt = parseDayKey(k);
+  return dt.toLocaleDateString(undefined, compact
+    ? { day: 'numeric', month: 'short' }
+    : { weekday: 'short', day: 'numeric', month: 'short' });
+}
+
 export const WIDGET_TYPES = {
   /* ---------- to-do ---------- */
   todo: {
     showName: true, // the one widget with a title
     name: 'To-do',
-    description: 'A checklist. Add it again for another list.',
+    description: 'Date-based checklist that tracks what is left on each day.',
     icon: ICONS.todo,
     size: '2x2', // new ones start small
     sizes: ['2x2', '2x4', '4x2', '4x4'],
     theme: {}, // its own look ("Default"): white
-    create: () => ({ items: [], title: 'To-do' }),
+    create: () => ({ items: [], title: 'To-do', completed: 'bottom', showOverdue: true }),
     mount(body, w, api) {
       const d = w.data;
       if (d.hideDone) { d.completed = 'hide'; delete d.hideDone; } // older setting
       if (d.completed === 'hide') d.completed = 'remove';
       if (d.completed === 'stay') d.completed = 'bottom';
       if (!d.title) d.title = 'To-do';
+
+      let today = todoDayKey();
+      let selDate = today;
+      let viewMode = 'day'; // 'day' | 'left'
+      let weekOpen = false;
+
+      const items = () => (d.items = d.items || []);
+      // Migrate legacy undated tasks onto today without dropping anything when date changes
+      let migrated = false;
+      for (const it of items()) {
+        if (!it.date) { it.date = today; migrated = true; }
+      }
+      if (migrated) api.save();
+
       const widget = body.closest('.widget');
       widget.classList.add('todo-widget');
       const name = widget.querySelector('.w-name');
@@ -119,72 +153,103 @@ export const WIDGET_TYPES = {
         name.textContent = v;
         if (v !== d.title) { d.title = v; api.save(); }
       });
-      // Shows on hover, and always while the list is empty. While adding, it's the tick that saves.
+
       const PLUS = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" d="M12 5v14M5 12h14"/></svg>';
       const TICK = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" d="M5.5 12.5l4.2 4.2 8.8-9.2"/></svg>';
+      const CARRY = '<svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M5 12h13M13 6l6 6-6 6"/></svg>';
+
       const plus = document.createElement('button');
       plus.type = 'button';
       plus.className = 'todo-fab';
       widget.append(plus);
+
+      const prevBtn = el('button', { type: 'button', className: 'todo-nav', 'aria-label': 'Previous day', title: 'Previous day', text: '‹' });
+      const dayBtn = el('button', { type: 'button', className: 'todo-daybtn', title: 'Toggle week calendar' });
+      const nextBtn = el('button', { type: 'button', className: 'todo-nav', 'aria-label': 'Next day', title: 'Next day', text: '›' });
+      const todayBtn = el('button', { type: 'button', className: 'todo-todaybtn', text: 'Today', hidden: true, title: 'Jump back to today' });
+      const leftBtn = el('button', { type: 'button', className: 'todo-leftbtn', title: 'See what is left on each date' });
+      const dateBar = el('div', { className: 'todo-datebar' },
+        el('div', { className: 'todo-nav-grp' }, prevBtn, dayBtn, nextBtn),
+        todayBtn,
+        leftBtn,
+      );
+      const weekStrip = el('div', { className: 'todo-week', hidden: true });
       const progress = el('div', { className: 'todo-progress', hidden: true }, el('span'));
       const list = el('ul', { className: 'todo-list' });
+      const emptyMsg = el('div', { className: 'todo-empty-msg', hidden: true });
       const input = el('input', { type: 'text', placeholder: 'New task', maxlength: '120', 'aria-label': 'New task' });
       const form = el('form', { className: 'todo-add', hidden: true }, input);
-      const scroller = el('div', { className: 'todo-scroll' }, list, form);
-      body.replaceChildren(progress, scroller);
-      const items = () => (d.items = d.items || []);
+      const scroller = el('div', { className: 'todo-scroll' }, list, emptyMsg, form);
+      body.replaceChildren(dateBar, weekStrip, progress, scroller);
+
       const removeDone = () => d.completed === 'remove';
       let dragId = null;
 
-      // Starred first, then the list's own order; finished tasks sink to the bottom.
-      function visible() {
+      const sortList = (arr) => {
         const rank = (x) => (x.done ? 2 : 0) + (x.star && !x.done && d.starFirst !== false ? -1 : 0);
-        return items().map((x, i) => [x, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map((p) => p[0]);
-      }
+        return arr.map((x, i) => [x, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map((p) => p[0]);
+      };
+
       const commit = () => { api.save(); draw(); };
-      // A finished task is crossed off first, then sinks or goes away.
+
       function toggle(li, it) {
         it.done = !it.done;
+        it.doneAt = it.done ? todoDayKey() : null;
         api.save();
         li.classList.toggle('done', it.done);
         clearTimeout(li.settle);
         li.settle = setTimeout(() => {
           if (it.done && removeDone()) { d.items = items().filter((x) => x !== it); commit(); } else draw();
-        }, it.done ? 320 : 0); // a moment to see the tick, then it sinks
+        }, it.done ? 320 : 0);
       }
 
-      function draw() {
-        list.replaceChildren();
-        const shown = visible();
-        for (const it of shown) {
-          const li = document.createElement('li');
-          li.className = 'todo-item' + (it.done ? ' done' : '') + (it.star ? ' starred' : '');
-          li.draggable = true;
-          const text = el('span', { className: 'todo-text', text: it.text, title: it.text + ' · Double-click to edit' });
-          const starBtn = el('button', { type: 'button', className: 'todo-star', 'aria-pressed': String(!!it.star), 'aria-label': it.star ? 'Unstar task' : 'Star task' }, svgNode(ICONS.star));
-          const delBtn = el('button', { type: 'button', className: 'todo-del', 'aria-label': 'Delete task' }, svgNode(ICONS.x));
-          li.append(el('span', { className: 'todo-check', 'aria-hidden': 'true' }), text, starBtn, delBtn);
-          li.setAttribute('role', 'checkbox');
-          li.setAttribute('aria-checked', String(!!it.done));
-          li.tabIndex = 0;
-          // One click ticks it straight away. A double-click on the text edits it instead
-          // (and takes back the tick its first click made).
-          li.addEventListener('click', (e) => {
-            if (e.target.closest('button, input')) return;
-            if (e.detail > 1) return;
-            toggle(li, it);
-          });
-          li.addEventListener('keydown', (e) => { if ((e.key === ' ' || e.key === 'Enter') && e.target === li) { e.preventDefault(); toggle(li, it); } });
-          li.querySelector('.todo-star').addEventListener('click', () => { it.star = !it.star; commit(); });
-          li.querySelector('.todo-del').addEventListener('click', () => { d.items = items().filter((x) => x !== it); commit(); });
-          text.addEventListener('dblclick', () => {
-            clearTimeout(li.settle);
-            it.done = !it.done; // undo the first click's tick
-            api.save();
-            li.classList.toggle('done', it.done);
-            edit(li, it);
-          });
-          // drag to reorder
+      function moveToDate(it, targetDate) {
+        if (!it.originDate && it.date && it.date !== targetDate) it.originDate = it.date;
+        it.date = targetDate;
+        commit();
+      }
+
+      function renderTaskRow(it, { showOrigin = false, allowCarry = false, allowDrag = true } = {}) {
+        const li = document.createElement('li');
+        li.className = 'todo-item' + (it.done ? ' done' : '') + (it.star ? ' starred' : '');
+        li.draggable = allowDrag;
+        const text = el('span', { className: 'todo-text', text: it.text, title: it.text + ' · Double-click to edit' });
+        const originTag = showOrigin && it.date && it.date !== selDate
+          ? el('span', { className: 'todo-tag', text: formatDayLabel(it.date, today, true), title: `From ${it.date}` })
+          : null;
+        const carryBtn = allowCarry && it.date && it.date < today && !it.done
+          ? el('button', {
+            type: 'button',
+            className: 'todo-carry',
+            title: 'Move to Today',
+            'aria-label': 'Move to Today',
+            on: { click: (e) => { e.stopPropagation(); moveToDate(it, today); } },
+          }, svgNode(CARRY))
+          : null;
+        const starBtn = el('button', { type: 'button', className: 'todo-star', 'aria-pressed': String(!!it.star), 'aria-label': it.star ? 'Unstar task' : 'Star task' }, svgNode(ICONS.star));
+        const delBtn = el('button', { type: 'button', className: 'todo-del', 'aria-label': 'Delete task' }, svgNode(ICONS.x));
+        li.append(el('span', { className: 'todo-check', 'aria-hidden': 'true' }), text, originTag, carryBtn, starBtn, delBtn);
+        li.setAttribute('role', 'checkbox');
+        li.setAttribute('aria-checked', String(!!it.done));
+        li.tabIndex = 0;
+
+        li.addEventListener('click', (e) => {
+          if (e.target.closest('button, input')) return;
+          if (e.detail > 1) return;
+          toggle(li, it);
+        });
+        li.addEventListener('keydown', (e) => { if ((e.key === ' ' || e.key === 'Enter') && e.target === li) { e.preventDefault(); toggle(li, it); } });
+        starBtn.addEventListener('click', () => { it.star = !it.star; commit(); });
+        delBtn.addEventListener('click', () => { d.items = items().filter((x) => x !== it); commit(); });
+        text.addEventListener('dblclick', () => {
+          clearTimeout(li.settle);
+          it.done = !it.done;
+          it.doneAt = it.done ? todoDayKey() : null;
+          api.save();
+          li.classList.toggle('done', it.done);
+          edit(li, it);
+        });
+        if (allowDrag) {
           li.addEventListener('dragstart', (e) => { dragId = it.id; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', it.text); li.classList.add('dragging'); });
           li.addEventListener('dragend', () => { dragId = null; draw(); });
           li.addEventListener('dragover', (e) => {
@@ -198,18 +263,139 @@ export const WIDGET_TYPES = {
             if (!dragId) return;
             e.preventDefault();
             const arr = items();
-            const [moved] = arr.splice(arr.findIndex((x) => x.id === dragId), 1);
+            const fromIdx = arr.findIndex((x) => x.id === dragId);
+            if (fromIdx < 0) return;
+            const [moved] = arr.splice(fromIdx, 1);
             arr.splice(arr.indexOf(it) + (li.classList.contains('drop-below') ? 1 : 0), 0, moved);
             api.save();
           });
-          list.append(li);
         }
-        const total = items().length, done = items().filter((x) => x.done).length;
-        api.setCount(!d.count || !total ? '' : done === total ? 'All done' : `${total - done} left`);
-        list.hidden = !shown.length;
-        widget.classList.toggle('todo-empty', !total);
-        progress.hidden = !d.progress || !total;
-        progress.firstElementChild.style.width = total ? `${(done / total) * 100}%` : '0';
+        return li;
+      }
+
+      function renderWeekStrip() {
+        const showStrip = weekOpen || (d.weekStrip !== false && (w.size === '4x2' || w.size === '4x4'));
+        weekStrip.hidden = !showStrip || viewMode === 'left';
+        if (weekStrip.hidden) return;
+        const base = parseDayKey(selDate);
+        const start = new Date(base.getFullYear(), base.getMonth(), base.getDate());
+        start.setDate(start.getDate() - 3);
+        const all = items();
+        const cols = [];
+        for (let i = 0; i < 7; i++) {
+          const dt = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
+          const k = todoDayKey(dt);
+          const dayTasks = all.filter((x) => x.date === k);
+          const pending = dayTasks.filter((x) => !x.done).length;
+          const total = dayTasks.length;
+          const status = !total ? '' : pending ? 'has-left' : 'all-done';
+          const btn = el('button', {
+            type: 'button',
+            className: 'todo-wday' + (k === selDate ? ' sel' : '') + (k === today ? ' today' : '') + (status ? ' ' + status : ''),
+            title: `${formatDayLabel(k, today)}${total ? ` · ${pending ? `${pending} left` : 'all done'}` : ''}`,
+            on: { click: () => { selDate = k; viewMode = 'day'; draw(); } },
+          },
+            el('span', { className: 'todo-wl', text: dt.toLocaleDateString(undefined, { weekday: 'narrow' }) }),
+            el('span', { className: 'todo-wn', text: String(dt.getDate()) }),
+            el('i', { className: 'todo-wdot', 'aria-hidden': 'true' }),
+          );
+          cols.push(btn);
+        }
+        weekStrip.replaceChildren(...cols);
+      }
+
+      function draw() {
+        today = todoDayKey();
+        const all = items();
+        const overdue = all.filter((x) => x.date < today && !x.done);
+        const allPending = all.filter((x) => !x.done);
+        const compact = w.size === '2x2' || w.size === '2x4';
+
+        dayBtn.textContent = viewMode === 'left' ? 'Leftover' : formatDayLabel(selDate, today, compact);
+        dayBtn.setAttribute('aria-expanded', String(weekOpen));
+        todayBtn.hidden = viewMode === 'left' || selDate === today;
+
+        if (viewMode === 'left') {
+          leftBtn.textContent = 'Back to day';
+          leftBtn.classList.add('active');
+          leftBtn.classList.toggle('has-overdue', false);
+        } else if (overdue.length > 0) {
+          leftBtn.textContent = `${overdue.length} left`;
+          leftBtn.classList.add('has-overdue');
+          leftBtn.classList.remove('active');
+        } else {
+          leftBtn.textContent = allPending.length ? `${allPending.length} left` : 'By date';
+          leftBtn.classList.remove('has-overdue', 'active');
+        }
+
+        renderWeekStrip();
+        list.replaceChildren();
+
+        if (viewMode === 'left') {
+          // Group every unfinished task across all dates chronologically so user sees what is left on which date
+          const groups = new Map();
+          for (const it of sortList(allPending)) {
+            const k = it.date || today;
+            if (!groups.has(k)) groups.set(k, []);
+            groups.get(k).push(it);
+          }
+          const sortedDates = [...groups.keys()].sort();
+          for (const k of sortedDates) {
+            const arr = groups.get(k);
+            const isPast = k < today;
+            const headRow = el('li', { className: 'todo-sec' + (isPast ? ' past' : '') },
+              el('span', { text: `${formatDayLabel(k, today)} · ${arr.length} left` }),
+              isPast ? el('button', {
+                type: 'button',
+                className: 'todo-sec-btn',
+                text: 'Move → Today',
+                on: { click: () => { for (const x of arr) moveToDate(x, today); } },
+              }) : null,
+            );
+            list.append(headRow);
+            for (const it of arr) list.append(renderTaskRow(it, { allowCarry: isPast, allowDrag: false }));
+          }
+          const totalLeft = allPending.length;
+          api.setCount(!d.count ? '' : totalLeft ? `${totalLeft} left` : 'All done');
+          list.hidden = !totalLeft;
+          emptyMsg.hidden = totalLeft > 0;
+          emptyMsg.textContent = 'All caught up across every date!';
+          progress.hidden = true;
+          widget.classList.toggle('todo-empty', !totalLeft);
+          input.placeholder = 'New task for Today';
+        } else {
+          const dayItems = sortList(all.filter((x) => x.date === selDate));
+          for (const it of dayItems) list.append(renderTaskRow(it, { allowDrag: true }));
+
+          const showOverdue = selDate === today && d.showOverdue !== false && overdue.length > 0;
+          if (showOverdue) {
+            const sortedOver = sortList(overdue).sort((a, b) => a.date.localeCompare(b.date));
+            list.append(el('li', { className: 'todo-sec past' },
+              el('span', { text: `Earlier · ${sortedOver.length} left` }),
+              el('button', {
+                type: 'button',
+                className: 'todo-sec-btn',
+                text: 'Move all →',
+                on: { click: () => { for (const x of sortedOver) moveToDate(x, today); } },
+              }),
+            ));
+            for (const it of sortedOver) list.append(renderTaskRow(it, { showOrigin: true, allowCarry: true, allowDrag: false }));
+          }
+
+          const total = dayItems.length, done = dayItems.filter((x) => x.done).length;
+          const leftToday = total - done;
+          api.setCount(!d.count || !total ? '' : leftToday === 0 ? 'All done' : `${leftToday} left`);
+          const shownCount = dayItems.length + (showOverdue ? overdue.length : 0);
+          list.hidden = !shownCount;
+          emptyMsg.hidden = shownCount > 0;
+          emptyMsg.textContent = selDate === today
+            ? 'No tasks for today · press + to add'
+            : `No tasks for ${formatDayLabel(selDate, today)}`;
+          widget.classList.toggle('todo-empty', !shownCount);
+          progress.hidden = !d.progress || !total;
+          progress.firstElementChild.style.width = total ? `${(done / total) * 100}%` : '0';
+          input.placeholder = selDate === today ? 'New task' : `Add for ${formatDayLabel(selDate, today, true)}`;
+        }
         requestAnimationFrame(fit);
       }
 
@@ -219,9 +405,9 @@ export const WIDGET_TYPES = {
         const top = scroller.scrollTop;
         scroller.classList.remove('scrolls');
         scroller.style.height = '';
-        const content = list.offsetHeight + (form.hidden ? 0 : form.offsetHeight + 4);
+        const content = list.offsetHeight + (emptyMsg.hidden ? 0 : emptyMsg.offsetHeight) + (form.hidden ? 0 : form.offsetHeight + 4);
         const avail = scroller.clientHeight;
-        const row = list.firstElementChild?.offsetHeight;
+        const row = list.querySelector('.todo-item')?.offsetHeight;
         if (content > avail + 1 && row) {
           scroller.classList.add('scrolls');
           scroller.style.height = (Math.max(1, Math.floor((avail - row / 2) / row)) + 0.5) * row + 'px';
@@ -229,6 +415,16 @@ export const WIDGET_TYPES = {
         scroller.scrollTop = top;
       }
       new ResizeObserver(() => fit()).observe(body);
+
+      prevBtn.addEventListener('click', () => { viewMode = 'day'; selDate = shiftDayKey(selDate, -1); draw(); });
+      nextBtn.addEventListener('click', () => { viewMode = 'day'; selDate = shiftDayKey(selDate, 1); draw(); });
+      dayBtn.addEventListener('click', () => {
+        if (viewMode === 'left') { viewMode = 'day'; weekOpen = false; }
+        else weekOpen = !weekOpen;
+        draw();
+      });
+      todayBtn.addEventListener('click', () => { viewMode = 'day'; selDate = todoDayKey(); draw(); });
+      leftBtn.addEventListener('click', () => { viewMode = viewMode === 'left' ? 'day' : 'left'; draw(); });
 
       function setAdding(on) {
         form.hidden = !on;
@@ -277,7 +473,8 @@ export const WIDGET_TYPES = {
         e.preventDefault();
         const text = input.value.trim();
         if (!text) return;
-        const it = { id: uid(), text, done: false };
+        const targetDate = viewMode === 'left' ? today : selDate;
+        const it = { id: uid(), text, done: false, date: targetDate, createdAt: today };
         if (d.newOnTop) items().unshift(it); else items().push(it);
         input.value = '';
         commit();
@@ -286,25 +483,56 @@ export const WIDGET_TYPES = {
       });
       input.addEventListener('blur', () => { if (!input.value.trim()) setAdding(false); });
       input.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); input.value = ''; setAdding(false); input.blur(); } });
+
+      // Automatically refresh if date changes at midnight while a tab stays open (never deleting tasks)
+      const dayCheck = () => {
+        if (!body.isConnected) return false;
+        const nowKey = todoDayKey();
+        if (nowKey !== today) {
+          if (selDate === today) selDate = nowKey;
+          today = nowKey;
+          draw();
+        }
+        return true;
+      };
+      const timer = setInterval(() => { if (!dayCheck()) clearInterval(timer); }, 30000);
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) dayCheck(); });
+
       draw();
     },
     chips: (w) => [
       { label: 'Tasks left', title: 'How many are left, next to the title', get: () => !!w.data.count, set: (v) => { w.data.count = v; } },
       { label: 'Progress bar', get: () => !!w.data.progress, set: (v) => { w.data.progress = v; } },
+      { label: 'Earlier pending', title: 'Show unfinished tasks from previous dates on Today', get: () => w.data.showOverdue !== false, set: (v) => { w.data.showOverdue = v; } },
+      { label: 'Week strip', title: 'Show 7-day strip on larger widget sizes', get: () => w.data.weekStrip !== false, set: (v) => { w.data.weekStrip = v; } },
     ],
     settings: (w) => [
       { label: 'List name', text: true, max: 32, placeholder: 'To-do', get: () => w.data.title, set: (v) => { w.data.title = v || 'To-do'; } },
       { label: 'New tasks go', choice: [['top', 'Top'], ['bottom', 'Bottom']], get: () => (w.data.newOnTop ? 'top' : 'bottom'), set: (v) => { w.data.newOnTop = v === 'top'; } },
-      { label: 'Done tasks', hint: 'Click a task to finish it', choice: [['bottom', 'Sink'], ['remove', 'Remove']], get: () => (w.data.completed === 'remove' ? 'remove' : 'bottom'), set: (v) => { w.data.completed = v; } },
+      { label: 'Done tasks', hint: 'Keep crossed off by date, or remove when ticked', choice: [['bottom', 'Keep & sink'], ['remove', 'Remove']], get: () => (w.data.completed === 'remove' ? 'remove' : 'bottom'), set: (v) => { w.data.completed = v; } },
       { label: 'Starred tasks first', get: () => w.data.starFirst !== false, set: (v) => { w.data.starFirst = v; } },
+      { label: 'Show earlier pending', hint: 'Keep unfinished past tasks visible under Today', get: () => w.data.showOverdue !== false, set: (v) => { w.data.showOverdue = v; } },
       {
         actions: [
+          {
+            label: 'Move overdue → today',
+            disabled: () => !(w.data.items || []).some((x) => !x.done && x.date && x.date < todoDayKey()),
+            run: () => {
+              const t = todoDayKey();
+              for (const x of (w.data.items || [])) {
+                if (!x.done && x.date && x.date < t) {
+                  if (!x.originDate) x.originDate = x.date;
+                  x.date = t;
+                }
+              }
+            },
+          },
           { label: 'Clear done', disabled: () => !(w.data.items || []).some((x) => x.done), run: () => { w.data.items = w.data.items.filter((x) => !x.done); } },
           {
             label: 'Delete all…', danger: true, disabled: () => !(w.data.items || []).length,
             run: async () => {
               const n = w.data.items.length;
-              if (await uiConfirm({ title: 'Delete all tasks?', message: `All ${n} task${n === 1 ? '' : 's'} in this list are deleted.`, confirmLabel: 'Delete all', danger: true })) w.data.items = [];
+              if (await uiConfirm({ title: 'Delete all tasks?', message: `All ${n} task${n === 1 ? '' : 's'} across all dates are deleted.`, confirmLabel: 'Delete all', danger: true })) w.data.items = [];
             },
           },
         ],
