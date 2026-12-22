@@ -159,6 +159,7 @@
   let clipFrame = 0;
   let clipAcc = 0;
   let enterTurning = false;
+  let justHitGoal = false;
 
   const scaleFactor = () => Math.max(0.5, Math.min(2.2, (state?.scale || 100) / 100));
   const halfW = () => Math.round(78 * scaleFactor());
@@ -433,6 +434,10 @@
     if (!Number.isFinite(posX) || posX < -halfW()) posX = centerX();
     manualOpen = false;
     playClipSound('yes');
+    const today = dayKey();
+    const curCount = Number(state?.days?.[today]) || 0;
+    const goal = Math.max(1, Number(state?.goal) || 8);
+    justHitGoal = curCount + 1 >= goal;
     act = 'yes';
     clipName = 'yes';
     clipFrame = 0;
@@ -440,16 +445,26 @@
     renderState();
     startLoop();
     updateStorage((s) => {
-      const today = dayKey();
       const days = { ...(s.days || {}) };
-      days[today] = (days[today] || 0) + 1;
-      return { ...s, days, reminding: false, nextAt: Date.now() + (s.intervalMin || 45) * 60000, lastDrankAt: Date.now() };
+      const nextCount = (Number(days[today]) || 0) + 1;
+      days[today] = nextCount;
+      const g = Math.max(1, Number(s.goal) || 8);
+      return {
+        ...s,
+        days,
+        reminding: false,
+        testAt: 0,
+        goalHitDay: nextCount >= g ? today : null,
+        nextAt: Date.now() + (s.intervalMin || 45) * 60000,
+        lastDrankAt: Date.now(),
+      };
     });
   }
 
   function onLater() {
     if (!Number.isFinite(posX) || posX < -halfW()) posX = centerX();
     manualOpen = false;
+    justHitGoal = false;
     stopAudio();
     act = 'later';
     clipName = 'no';
@@ -457,7 +472,7 @@
     clipAcc = 0;
     renderState();
     startLoop();
-    updateStorage((s) => ({ ...s, reminding: false, nextAt: Date.now() + 10 * 60000 }));
+    updateStorage((s) => ({ ...s, reminding: false, testAt: 0, nextAt: Date.now() + 10 * 60000 }));
   }
 
   function normalize(raw) {
@@ -589,6 +604,7 @@
     promptBox.hidden = act !== 'prompt';
     niceEl.hidden = act !== 'yes' && act !== 'exiting-right';
     if (act === 'yes') {
+      niceEl.textContent = justHitGoal ? 'Goal reached! 🎉' : 'Nice! 💦';
       niceEl.style.animation = 'none';
       void niceEl.offsetWidth;
       niceEl.style.animation = '';

@@ -1898,7 +1898,14 @@ const SETTINGS = [
     id: 'hydration',
     title: 'Hydration buddy',
     icon: ICON.water,
-    summary: () => (waterCfg.enabled === false ? 'Off' : `${waterCfg.days?.[todayStr()] || 0}/${waterCfg.goal || 8} glasses · every ${waterCfg.intervalMin || 45}m`),
+    summary: () => {
+      if (waterCfg.enabled === false) return 'Off';
+      const count = waterCfg.days?.[todayStr()] || 0;
+      const goal = waterCfg.goal || 8;
+      return count >= goal
+        ? `${count}/${goal} glasses · Goal reached!`
+        : `${count}/${goal} glasses · every ${waterCfg.intervalMin || 45}m`;
+    },
     items: [
       {
         type: 'toggle', label: 'PixelFriend water reminders',
@@ -1997,7 +2004,13 @@ const SETTINGS = [
         when: () => waterCfg.enabled !== false,
         min: 4, max: 14, step: 1, format: (v) => `${v} glasses`,
         get: () => waterCfg.goal || 8,
-        set: (v) => saveWaterCfg({ goal: +v }),
+        set: (v) => {
+          const g = +v;
+          const t = todayStr();
+          const c = waterCfg.days?.[t] || 0;
+          if (c >= g) saveWaterCfg({ goal: g, reminding: false, testAt: 0, goalHitDay: t });
+          else saveWaterCfg({ goal: g, goalHitDay: null, nextAt: Date.now() + (waterCfg.intervalMin || 45) * 60000 });
+        },
       },
       {
         type: 'toggle', label: 'Reminder chime',
@@ -2009,12 +2022,20 @@ const SETTINGS = [
         type: 'buttons', label: 'Preview',
         when: () => waterCfg.enabled !== false,
         buttons: [
-          { label: 'Test reminder', kind: 'primary', onClick: () => saveWaterCfg({ enabled: true, reminding: true }) },
+          { label: 'Test reminder', kind: 'primary', onClick: () => saveWaterCfg({ enabled: true, reminding: true, testAt: Date.now() }) },
           { label: '+1 glass', onClick: () => {
             const days = { ...(waterCfg.days || {}) };
             const t = todayStr();
-            days[t] = (days[t] || 0) + 1;
-            saveWaterCfg({ days, reminding: false, nextAt: Date.now() + (waterCfg.intervalMin || 45) * 60000 });
+            const count = (days[t] || 0) + 1;
+            days[t] = count;
+            const goal = waterCfg.goal || 8;
+            saveWaterCfg({
+              days,
+              reminding: false,
+              testAt: 0,
+              goalHitDay: count >= goal ? t : null,
+              nextAt: Date.now() + (waterCfg.intervalMin || 45) * 60000,
+            });
           } },
         ],
       },

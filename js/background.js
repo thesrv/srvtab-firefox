@@ -212,6 +212,34 @@ async function checkWaterReminder() {
     const got = await chrome.storage.local.get(WATER_KEY);
     const w = got[WATER_KEY];
     if (!w || w.enabled === false) return;
+    const today = dayKey();
+    const todayCount = Number(w.days?.[today]) || 0;
+    const goal = Math.max(1, Number(w.goal) || 8);
+
+    // Stop automatic reminders once today's daily goal is reached
+    if (todayCount >= goal) {
+      const isManualTest = w.testAt && (Date.now() - w.testAt < 120000);
+      if ((w.reminding && !isManualTest) || w.goalHitDay !== today) {
+        await chrome.storage.local.set({
+          [WATER_KEY]: { ...w, reminding: isManualTest ? w.reminding : false, goalHitDay: today },
+        });
+      }
+      return;
+    }
+
+    // New day rollover after completing yesterday's goal: start a fresh interval
+    if (w.goalHitDay && w.goalHitDay !== today) {
+      await chrome.storage.local.set({
+        [WATER_KEY]: {
+          ...w,
+          goalHitDay: null,
+          reminding: false,
+          nextAt: Date.now() + (Number(w.intervalMin) || 45) * 60000,
+        },
+      });
+      return;
+    }
+
     if (w.nextAt && Date.now() >= w.nextAt && !w.reminding) {
       await chrome.storage.local.set({ [WATER_KEY]: { ...w, reminding: true } });
     }

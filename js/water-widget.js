@@ -95,9 +95,11 @@ export const waterWidgets = {
         api.setCount(`${count}/${goal}`);
         nextEl.textContent = ws.enabled === false
           ? 'Reminders off'
-          : ws.reminding
-            ? 'Drink water now!'
-            : `Next sip in ${minsLeft(ws.nextAt)}`;
+          : count >= goal
+            ? 'Daily goal reached!'
+            : ws.reminding
+              ? 'Drink water now!'
+              : `Next sip in ${minsLeft(ws.nextAt)}`;
         const streak = streakOf(ws.days, goal);
         streakEl.textContent = streak ? `${streak}d streak` : '';
 
@@ -124,16 +126,31 @@ export const waterWidgets = {
         saveWater((s) => {
           const days = { ...(s.days || {}) };
           const today = dayKey();
-          days[today] = (days[today] || 0) + 1;
-          return { ...s, days, reminding: false, nextAt: Date.now() + (s.intervalMin || 45) * 60000, lastDrankAt: Date.now() };
+          const count = (Number(days[today]) || 0) + 1;
+          days[today] = count;
+          const goal = Math.max(1, Number(s.goal) || 8);
+          return {
+            ...s,
+            days,
+            reminding: false,
+            testAt: 0,
+            goalHitDay: count >= goal ? today : null,
+            nextAt: Date.now() + (s.intervalMin || 45) * 60000,
+            lastDrankAt: Date.now(),
+          };
         });
       });
       body.querySelector('.ww-btn.minus').addEventListener('click', () => {
         saveWater((s) => {
           const days = { ...(s.days || {}) };
           const today = dayKey();
-          days[today] = Math.max(0, (days[today] || 0) - 1);
-          return { ...s, days };
+          const count = Math.max(0, (Number(days[today]) || 0) - 1);
+          days[today] = count;
+          const goal = Math.max(1, Number(s.goal) || 8);
+          const nextAt = count < goal && (!s.nextAt || s.nextAt <= Date.now())
+            ? Date.now() + (s.intervalMin || 45) * 60000
+            : s.nextAt;
+          return { ...s, days, goalHitDay: count >= goal ? today : null, nextAt };
         });
       });
 
