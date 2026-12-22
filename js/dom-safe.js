@@ -7,7 +7,9 @@ export function clearEl(node) {
 
 export function svgNode(svgMarkup) {
   if (!SVG_PARSER || !svgMarkup) return document.createDocumentFragment();
-  const doc = SVG_PARSER.parseFromString(String(svgMarkup).trim(), 'image/svg+xml');
+  let xml = String(svgMarkup).trim();
+  xml = xml.replace(/^<svg(?![^>]*\bxmlns=)/i, '<svg xmlns="http://www.w3.org/2000/svg"');
+  const doc = SVG_PARSER.parseFromString(xml, 'image/svg+xml');
   const root = doc?.documentElement;
   if (!root || root.nodeName === 'parsererror' || root.querySelector('parsererror')) {
     return document.createDocumentFragment();

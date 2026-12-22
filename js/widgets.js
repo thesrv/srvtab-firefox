@@ -228,7 +228,7 @@ export const WIDGET_TYPES = {
           : null;
         const starBtn = el('button', { type: 'button', className: 'todo-star', 'aria-pressed': String(!!it.star), 'aria-label': it.star ? 'Unstar task' : 'Star task' }, svgNode(ICONS.star));
         const delBtn = el('button', { type: 'button', className: 'todo-del', 'aria-label': 'Delete task' }, svgNode(ICONS.x));
-        li.append(el('span', { className: 'todo-check', 'aria-hidden': 'true' }), text, originTag, carryBtn, starBtn, delBtn);
+        li.append(...[el('span', { className: 'todo-check', 'aria-hidden': 'true' }), text, originTag, carryBtn, starBtn, delBtn].filter(Boolean));
         li.setAttribute('role', 'checkbox');
         li.setAttribute('aria-checked', String(!!it.done));
         li.tabIndex = 0;
