@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "SrvTab",
-  "version": "1.2.7",
+  "version": "1.2.8",
   "description": "A TV-style new tab page with a clock behind the mountains and a dock of your own apps.",
   "background": {
     "scripts": ["js/background.js"]
@@ -96,7 +96,7 @@
   ],
   "browser_specific_settings": {
     "gecko": {
-      "id": "srvtab@srv",
+      "id": "srvtab@thesrv",
       "strict_min_version": "140.0",
       "data_collection_permissions": {
         "required": ["none"]
